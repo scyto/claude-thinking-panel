@@ -1,0 +1,13 @@
+{
+  "name": "claude-thinking-panel",
+  "description": "A side panel that keeps Claude's thinking summaries for the whole session.",
+  "owner": {
+    "name": "scyto"
+  },
+  "plugins": [
+    {
+      "name": "thinking-panel",
+      "source": "./"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "thinking-panel",
+  "version": "0.1.0",
+  "description": "Keeps Claude's thinking summaries in a side panel, live and for the whole session",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "scyto"
+  },
+  "homepage": "https://github.com/scyto/claude-thinking-panel",
+  "repository": "https://github.com/scyto/claude-thinking-panel"
+}

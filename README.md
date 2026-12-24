@@ -1,0 +1,47 @@
+# Thinking panel for Claude Code
+
+A Claude Code mod that shows Claude's thinking summaries in a side panel. The text stays there after each action finishes, for the whole session.
+
+- Newest thinking first, updating as Claude works
+- Grouped under the message that started it, with the actions Claude took next
+- Subagent thinking is labelled
+- Opened partway through a session, it fills in the earlier thinking still in the conversation
+
+## Install
+
+At the prompt of a terminal session:
+
+```
+/plugin install thinking-panel --marketplace scyto/claude-thinking-panel
+```
+
+Answer `y` to add the marketplace, then choose a scope. Or from a shell:
+
+```
+claude plugin install thinking-panel --marketplace scyto/claude-thinking-panel
+```
+
+In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `scyto/claude-thinking-panel`, then **Add plugin**.
+
+The panel opens by itself once per session. If you close it, `/thinking-panel` brings it back.
+
+## If the panel says no thinking text is arriving
+
+The panel can only show what Claude Code receives.
+
+- **Desktop app:** the app decides per session whether to ask for thinking text. Switching a session from the Thinking view back to Normal can stop it. In the session's title menu, choose **Transcript view**, then **Thinking**. The app overrides the `showThinkingSummaries` setting.
+- **Elsewhere:** set `"showThinkingSummaries": true` in your Claude Code settings.
+
+## Good to know
+
+- These are summaries of Claude's thinking, not the raw text, and they can be wrong. Go by the replies and command output for facts.
+- Some models send each summary in one piece, so the panel may update in blocks.
+- It keeps up to 500 blocks for a session. The mod makes no network requests and writes no files of its own.
+- Written and tested on Claude Code 2.1.355, in the macOS desktop app. Other surfaces are untested.
+
+## Develop
+
+```
+claude plugin validate .
+claude plugin test .
+```
