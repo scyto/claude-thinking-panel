@@ -51,7 +51,8 @@ test('thinking without text says so', async ($, on) => {
   })
   for await (const _ of $.turn.step(STEP)) void _
   const ui = await $.ui.mount(PANE)
-  expect(await ui.find({ type: 'Text', text: /No new thinking to show/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Thinking text is off for this chat/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /set Default transcript view to Thinking/ })).toBeDefined()
   await ui.unmount()
 })
 

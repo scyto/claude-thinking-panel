@@ -359,16 +359,15 @@ export const register: Register = on => {
       <Box flexDirection="column" gap={1}>
         {missing > 0 && (
           <Box key="missing" flexDirection="column" gap={1}>
-            <Text weight="semibold">No new thinking to show</Text>
+            <Text weight="semibold">Thinking text is off for this chat</Text>
             <Text dimColor>
               {e.surface === 'desktop'
-                ? 'Claude is still thinking, but the app isn\'t sending the text for this chat. That is usual for threads in a project.'
-                : 'Claude is still thinking, but the text isn\'t being sent.'}
-              {rows.length > 0 && ' The cards below are from earlier.'}
+                ? 'Claude is still thinking, but the app only sends the text to chats in Thinking view.'
+                : "Claude is still thinking, but the text isn't being sent."}
             </Text>
             <Text dimColor>
               {e.surface === 'desktop'
-                ? "To turn it on, look in this chat's own ··· menu (not the project's) for Transcript view, then Thinking. It starts with your next message. This panel can't turn it on for you."
+                ? "To turn it on for every chat, project threads too, open the app's Settings, then Claude Code, and set Default transcript view to Thinking. It starts with your next message."
                 : 'To turn it on, set showThinkingSummaries to true in your Claude Code settings.'}
             </Text>
           </Box>
