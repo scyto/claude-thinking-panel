@@ -4,6 +4,7 @@ A Claude Code mod that shows Claude's thinking summaries in a side panel. The te
 
 - Newest thinking first, updating as Claude works
 - Grouped under the message that started it, with the actions Claude took next
+- Each card shows its date, time and model
 - Subagent thinking is labelled
 - Opened partway through a session, it fills in the earlier thinking still in the conversation
 
@@ -36,7 +37,7 @@ The panel can only show what Claude Code receives.
 
 - These are summaries of Claude's thinking, not the raw text, and they can be wrong. Go by the replies and command output for facts.
 - Some models send each summary in one piece, so the panel may update in blocks.
-- It keeps up to 500 blocks for a session. The mod makes no network requests and writes no files of its own.
+- It keeps up to 500 blocks for a session. The mod makes no network requests and writes no files of its own. It reads the end of the session's own transcript file to date earlier thinking; blocks older than the last 12 MB stay undated.
 - Written and tested on Claude Code 2.1.355, in the macOS desktop app. Other surfaces are untested.
 
 ## Develop

@@ -12,6 +12,10 @@ const MAX_STORED_CHARS = 400_000
 const MAX_DRAWN_CHARS = 80_000
 const FLUSH_MS = 200
 const MAX_ACTIONS = 6
+// How much of the transcript's end is searched for times, one read at a time.
+const READ_BYTES = 4 * 1024 * 1024
+const MAX_READS = 3
+const PAST = 'past-'
 
 const blocks = atom({ plugin: 'thinking-panel', key: 'blocks' } as const, [], { shape: 'blocks-2' })
 const live = atom({ plugin: 'thinking-panel', key: 'live' } as const, [], { shape: 'live-2' })
@@ -82,7 +86,7 @@ async function backfill($: EngineInterface): Promise<void> {
     message.content.forEach((part, p) => {
       if (part.type === 'thinking' && typeof part.thinking === 'string' && part.thinking.trim()) {
         last = {
-          id: `past-${m}-${p}`,
+          id: `${PAST}${m}-${p}`,
           text: part.thinking,
           at: 0,
           model: '',
@@ -101,12 +105,66 @@ async function backfill($: EngineInterface): Promise<void> {
   if (past.length > 0) await update($, blocks, now => trim([...past, ...now]))
 }
 
+type Stamp = { at: number; model: string }
+
+/** When each thinking block of a transcript was written, by its text. */
+function stampsOf(transcript: string): Map<string, Stamp> {
+  const stamps = new Map<string, Stamp>()
+  for (const line of transcript.split('\n')) {
+    if (!line.includes('"thinking"')) continue
+    try {
+      const row = JSON.parse(line)
+      const at = Date.parse(row.timestamp)
+      if (Number.isNaN(at) || !Array.isArray(row.message?.content)) continue
+      for (const part of row.message.content) {
+        if (part?.type === 'thinking' && typeof part.thinking === 'string' && part.thinking) {
+          stamps.set(part.thinking, { at, model: String(row.message.model ?? '') })
+        }
+      }
+    } catch {
+      // The first line read can be cut short.
+    }
+  }
+  return stamps
+}
+
+/** Gives the blocks read back from the conversation their times and models. */
+async function addTimes($: EngineInterface): Promise<void> {
+  if (!(await read($, blocks)).some(one => one.at === 0)) return
+  const { transcriptPath } = await $.session.info()
+  if (!transcriptPath) return
+  const { size } = await $.fs.stat(transcriptPath)
+  let text = ''
+  let offset = Math.max(0, size - READ_BYTES * MAX_READS)
+  while (offset < size) {
+    text += await $.fs.read(transcriptPath, { offset, length: Math.min(READ_BYTES, size - offset) })
+    offset += READ_BYTES
+  }
+  const stamps = stampsOf(text)
+  await update($, blocks, list =>
+    list.map(one => (one.at === 0 ? { ...one, ...stamps.get(one.text) } : one)),
+  )
+}
+
+/** The date and time in the person's own format, the year only when it isn't this one. */
+const when = (at: number) => {
+  const date = new Date(at)
+  return date.toLocaleString(undefined, {
+    ...(date.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }),
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
+
 const modelName = (id: string) => id.replace(/^claude-/, '').replace(/-(\d+)-(\d+).*$/, ' $1.$2')
 
 const heading = (block: Block, isLive: boolean) =>
   [
     isLive && 'Thinking now',
-    block.at > 0 && new Date(block.at).toLocaleTimeString(),
+    block.at > 0 && when(block.at),
     block.model && modelName(block.model),
     block.isSubagent && 'subagent',
   ]
@@ -133,7 +191,9 @@ export const register: Register = on => {
     })
     // A step the last load was reading is gone.
     await update($, live, () => [])
-    void backfill($).catch(() => {})
+    void backfill($)
+      .then(() => addTimes($))
+      .catch(() => {})
     // Once per session, so a panel the person closed stays closed.
     if (!(await read($, wasOpened))) {
       await update($, wasOpened, () => true)
@@ -171,7 +231,7 @@ export const register: Register = on => {
         return
       }
       lastId = block.id
-      await update($, blocks, list => trim([...list, block]))
+      await update($, blocks, list => trim([...list.filter(one => one.id !== block.id), block]))
       await update($, live, list => list.filter(one => one.id !== block.id))
       await update($, withheld, () => 0)
     }
@@ -280,7 +340,7 @@ export const register: Register = on => {
       const above = rows[i - 1]
       return (
         <Box key={`row-${block.id}`} flexDirection="column" gap={1}>
-          {block.at === 0 && above !== undefined && above.at > 0 && (
+          {block.id.startsWith(PAST) && above !== undefined && !above.id.startsWith(PAST) && (
             <Text size="caption" dimColor>
               Before the panel opened
             </Text>

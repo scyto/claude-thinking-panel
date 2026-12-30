@@ -72,10 +72,20 @@ test('a session under way fills the panel from its transcript', async ($, on) =>
       ] },
     ],
   }))
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl' } as never }))
+  const rows =
+    'cut short "thinking"}\n' +
+    JSON.stringify({
+      timestamp: '2025-03-04T12:00:00.000Z',
+      message: { model: 'claude-opus-5-5', content: [{ type: 'thinking', thinking: 'Old idea' }] },
+    })
+  on('fs.stat', () => ({ value: { size: rows.length } as never }))
+  on('fs.read', () => ({ value: rows as never }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount(PANE)
   expect(await ui.find({ type: 'Markdown', text: /Old idea/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /→ Read: notes\.md/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^Look it up$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Mar 4, 2025.*opus 5\.5/ })).toBeDefined()
   await ui.unmount()
 })
