@@ -367,7 +367,7 @@ export const register: Register = on => {
             </Text>
             <Text dimColor>
               {e.surface === 'desktop'
-                ? "To turn it on for every chat, project threads too, open the app's Settings, then Claude Code, and set Default transcript view to Thinking. It starts with your next message."
+                ? "To turn it on, open the app's Settings, then Claude Code, and set Default transcript view to Thinking. Then restart the app and run /thinking-panel."
                 : 'To turn it on, set showThinkingSummaries to true in your Claude Code settings.'}
             </Text>
           </Box>

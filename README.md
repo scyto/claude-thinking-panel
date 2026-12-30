@@ -24,16 +24,19 @@ claude plugin install thinking-panel --marketplace scyto/claude-thinking-panel
 
 In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `scyto/claude-thinking-panel`, then **Add plugin**.
 
-The panel opens by itself once per session. If you close it, `/thinking-panel` brings it back.
+## Set up
 
-## If the panel says thinking text is off
+**Desktop app.** The app only sends thinking text to chats in Thinking or Verbose view, whatever `showThinkingSummaries` says.
 
-The panel can only show what Claude Code receives.
+1. Open **Settings**, then **Claude Code**. Under **Appearance**, set **Default transcript view** to **Thinking**.
+2. Quit the app and open it again.
+3. In a chat, run `/thinking-panel` to open the panel.
 
-- **Desktop app:** open **Settings**, then **Claude Code**, and under **Appearance** set **Default transcript view** to **Thinking**. It starts with your next message. The app only sends the text to chats in Thinking or Verbose view, whatever `showThinkingSummaries` says, and threads in a project always follow this default.
-  - Other chats then show the thinking in the conversation too. A chat you switched yourself keeps its own view, under **Transcript view** in its ··· menu.
-  - A thread that runs before you have opened it in the app may still come without text.
-- **Elsewhere:** set `"showThinkingSummaries": true` in your Claude Code settings.
+The thinking then shows in the chat as well as in the panel. Threads in a project have no view menu, so they go by this setting. A chat you switched yourself keeps its own view: change it under **Transcript view** in its ··· menu.
+
+**Elsewhere.** Set `"showThinkingSummaries": true` in your Claude Code settings, then run `/thinking-panel`.
+
+The panel may also open by itself when a chat starts. If it says thinking text is off, go through these steps again.
 
 ## Good to know
 
