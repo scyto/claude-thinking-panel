@@ -7,5 +7,6 @@
     "name": "scyto"
   },
   "homepage": "https://github.com/scyto/claude-thinking-panel",
-  "repository": "https://github.com/scyto/claude-thinking-panel"
+  "repository": "https://github.com/scyto/claude-thinking-panel",
+  "license": "MIT"
 }

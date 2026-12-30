@@ -45,3 +45,7 @@ The panel can only show what Claude Code receives.
 claude plugin validate .
 claude plugin test .
 ```
+
+## License
+
+[MIT](LICENSE)
