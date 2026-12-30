@@ -159,6 +159,26 @@ const when = (at: number) => {
   })
 }
 
+/**
+ * The app's own address for this chat, or undefined off a Mac.
+ *
+ * The app sends a project thread's thinking text only once the thread has been
+ * open as an ordinary chat, which this address does.
+ */
+async function chatAddress($: EngineInterface): Promise<string | undefined> {
+  if ((await $.session.info()).platform !== 'macos') return undefined
+  const id = await $.env.get('CLAUDE_CODE_HOST_SESSION_ID')
+  return id !== undefined && /^local_[\w-]+$/.test(id) ? `claude://claude.ai/epitaxy/${id}` : undefined
+}
+
+async function openAsChat($: EngineInterface, address: string): Promise<void> {
+  const opened = await $.process.run(['open', address]).then(
+    ({ exitCode }) => exitCode === 0,
+    () => false,
+  )
+  if (!opened) $.ui.toast("This thread couldn't be opened as a chat.")
+}
+
 const modelName = (id: string) => id.replace(/^claude-/, '').replace(/-(\d+)-(\d+).*$/, ' $1.$2')
 
 const heading = (block: Block, isLive: boolean) =>
@@ -297,6 +317,8 @@ export const register: Register = on => {
     const running = await read($, live)
     const missing = await read($, withheld)
     const limit = await read($, shown)
+    const isDesktop = e.surface === 'desktop'
+    const address = missing > 0 && isDesktop ? await chatAddress($) : undefined
 
     const newestFirst = [...done].reverse()
     let room = MAX_DRAWN_CHARS - running.reduce((sum, one) => sum + one.text.length, 0)
@@ -361,15 +383,27 @@ export const register: Register = on => {
           <Box key="missing" flexDirection="column" gap={1}>
             <Text weight="semibold">Thinking text is off for this chat</Text>
             <Text dimColor>
-              {e.surface === 'desktop'
+              {isDesktop
                 ? 'Claude is still thinking, but the app only sends the text to chats in Thinking view.'
                 : "Claude is still thinking, but the text isn't being sent."}
             </Text>
             <Text dimColor>
-              {e.surface === 'desktop'
-                ? "To turn it on, open the app's Settings, then Claude Code, and set Default transcript view to Thinking. Then restart the app and run /thinking-panel. Threads in a project don't get it yet, even with that setting."
+              {isDesktop
+                ? "To turn it on, open the app's Settings, then Claude Code, and set Default transcript view to Thinking. Then restart the app and run /thinking-panel."
                 : 'To turn it on, set showThinkingSummaries to true in your Claude Code settings.'}
             </Text>
+            {isDesktop && (
+              <Text dimColor>
+                {address === undefined
+                  ? 'A thread in a project needs one more step after each restart: have Claude open it in split view from another chat.'
+                  : 'A thread in a project needs one more step after each restart: open it as a chat, then go back to the project. The text starts with your next message.'}
+              </Text>
+            )}
+            {address !== undefined && (
+              <Button key="open-as-chat" onPress={() => openAsChat($, address)}>
+                Open this thread as a chat
+              </Button>
+            )}
           </Box>
         )}
         {rows.length === 0 && missing === 0 && (

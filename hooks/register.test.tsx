@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 const PANE = {
   plugin: 'thinking-panel',
@@ -49,11 +49,27 @@ test('thinking without text says so', async ($, on) => {
     yield { kind: 'text', index: 1, text: 'done' }
     return RESULT
   })
+  let platform = 'macos'
+  on('session.info', () => ({ value: { platform } as never }))
+  mock.env(on, { CLAUDE_CODE_HOST_SESSION_ID: 'local_0a1b-2c' })
+  const ran: string[][] = []
+  on('process.run', (_, e) => {
+    ran.push([...e.argv])
+    return { value: { exitCode: 0, stdout: '', stderr: '' } as never }
+  })
   for await (const _ of $.turn.step(STEP)) void _
   const ui = await $.ui.mount(PANE)
   expect(await ui.find({ type: 'Text', text: /Thinking text is off for this chat/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /set Default transcript view to Thinking\. Then restart the app .* Threads in a project don't get it yet/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /set Default transcript view to Thinking\. Then restart the app/ })).toBeDefined()
+  await ui.press({ key: 'open-as-chat' })
+  expect(ran).toEqual([['open', 'claude://claude.ai/epitaxy/local_0a1b-2c']])
   await ui.unmount()
+
+  platform = 'windows'
+  const other = await $.ui.mount(PANE)
+  expect(await other.find({ key: 'open-as-chat' })).toBeUndefined()
+  expect(await other.find({ type: 'Text', text: /open it in split view from another chat/ })).toBeDefined()
+  await other.unmount()
 })
 
 test('a session under way fills the panel from its transcript', async ($, on) => {
