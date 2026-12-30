@@ -32,7 +32,9 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 2. Quit the app and open it again.
 3. In a chat, run `/thinking-panel` to open the panel.
 
-The thinking then shows in the chat as well as in the panel. Threads in a project have no view menu, so they go by this setting. A chat you switched yourself keeps its own view: change it under **Transcript view** in its ··· menu.
+The thinking then shows in the chat as well as in the panel. A chat you switched yourself keeps its own view: change it under **Transcript view** in its ··· menu.
+
+**Threads in a project** don't get thinking text yet, even with this setting. Since an app update in mid-December 2026 they start with it off, and the project page never asks for it. In those threads the panel can only show thinking from before that.
 
 **Elsewhere.** Set `"showThinkingSummaries": true` in your Claude Code settings, then run `/thinking-panel`.
 
