@@ -34,7 +34,7 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 
 The thinking then shows in the chat as well as in the panel. A chat you switched yourself keeps its own view: change it under **Transcript view** in its ··· menu.
 
-**Threads in a project** need one more step. They start with thinking text off, and the project page never asks for it. After each app restart, open the thread once as an ordinary chat: ask Claude in another chat to open it in split view. The text starts with your next message in the thread.
+**Threads in a project** need one more step. They start with thinking text off, and the project page never asks for it. After each app restart, press **Turn on thinking text** in the thread's panel. It opens the thread as an ordinary chat for a few seconds, then brings you back, and the text starts with your next message. The button is only there on a Mac. On other systems, ask Claude in another chat to open the thread in split view.
 
 **Elsewhere.** Set `"showThinkingSummaries": true` in your Claude Code settings, then run `/thinking-panel`.
 
