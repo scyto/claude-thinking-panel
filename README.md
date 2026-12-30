@@ -26,11 +26,11 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 
 The panel opens by itself once per session. If you close it, `/thinking-panel` brings it back.
 
-## If the panel says no thinking text is arriving
+## If the panel says there is no new thinking to show
 
 The panel can only show what Claude Code receives.
 
-- **Desktop app:** the app decides per session whether to ask for thinking text. Switching a session from the Thinking view back to Normal can stop it. In the session's title menu, choose **Transcript view**, then **Thinking**. The app overrides the `showThinkingSummaries` setting.
+- **Desktop app:** the app decides per chat whether to ask for the full summaries. It often doesn't for threads in a project, or after a chat goes from the Thinking view back to Normal. In that chat's own ··· menu (not the project's), look for **Transcript view**, then **Thinking**. It applies from your next message. The app overrides the `showThinkingSummaries` setting, and a mod can't change this.
 - **Elsewhere:** set `"showThinkingSummaries": true` in your Claude Code settings.
 
 ## Good to know
