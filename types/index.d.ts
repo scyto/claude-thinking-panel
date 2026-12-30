@@ -13,12 +13,20 @@ export type Block = {
   prompt: string
 }
 
+/** Whether the app sends thinking text: `next` when it should from the next turn on. */
+export type Source = 'on' | 'off' | 'next'
+
+/** The desktop app's addresses for a project thread: as an ordinary chat, and in its project. */
+export type Thread = { chat: string; page: string }
+
 declare module 'claude-code' {
   interface PluginState {
     'thinking-panel': {
       blocks: Shaped<Block[]>
       live: Shaped<Block[]>
-      withheld: Shaped<number>
+      source: Shaped<Source>
+      thread: Shaped<Thread | null>
+      turnedOnAt: Shaped<number>
       shown: Shaped<number>
       wasOpened: Shaped<boolean>
     }

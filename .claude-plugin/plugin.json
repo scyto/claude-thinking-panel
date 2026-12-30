@@ -1,6 +1,6 @@
 {
   "name": "thinking-panel",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Keeps Claude's thinking summaries in a side panel, live and for the whole session",
   "types": "./types/index.d.ts",
   "author": {

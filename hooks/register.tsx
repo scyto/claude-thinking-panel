@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Block } from '../types'
+import type { Block, Thread } from '../types'
 
 const PANE = 'thinking-panel'
 const TITLE = 'Thinking'
@@ -16,11 +16,16 @@ const MAX_ACTIONS = 6
 const READ_BYTES = 4 * 1024 * 1024
 const MAX_READS = 3
 const PAST = 'past-'
+const AUTOMATIC = 'Automatic message'
+// How long a thread stays open as a chat, for the app to ask for its text.
+const VISIT_MS = 3000
 
 const blocks = atom({ plugin: 'thinking-panel', key: 'blocks' } as const, [], { shape: 'blocks-2' })
 const live = atom({ plugin: 'thinking-panel', key: 'live' } as const, [], { shape: 'live-2' })
-// Thinking blocks in a row that came without text.
-const withheld = atom({ plugin: 'thinking-panel', key: 'withheld' } as const, 0, { shape: 'withheld-1' })
+const source = atom({ plugin: 'thinking-panel', key: 'source' } as const, 'on', { shape: 'source-1' })
+const thread = atom({ plugin: 'thinking-panel', key: 'thread' } as const, null, { shape: 'thread-1' })
+// Kept with the conversation: the app can stop this process and start another.
+const turnedOnAt = atom({ plugin: 'thinking-panel', key: 'turnedOnAt' } as const, 0, { shape: 'turnedOnAt-1' })
 const shown = atom({ plugin: 'thinking-panel', key: 'shown' } as const, PAGE, { shape: 'shown-1' })
 const wasOpened = atom({ plugin: 'thinking-panel', key: 'wasOpened' } as const, false, { shape: 'opened-1' })
 
@@ -41,10 +46,33 @@ const oneLine = (text: string, max: number) => {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
-/** The person's words on one line, without what the app adds around them. */
+/** A message without the notes the app adds around it. */
+const bare = (text: string) =>
+  text.replace(/<system-reminder[^>]*>[\s\S]*?<\/system-reminder[^>]*>|\[Image: source: [^\]]*\]/g, '').trim()
+
+const ENTITIES: Record<string, string> = { '&#34;': '"', '&#39;': "'", '&#x9;': ' ', '&lt;': '<', '&gt;': '>', '&amp;': '&' }
+
+/** The person's words on one line; '' for a message with none in it. */
 function promptLine(text: string): string {
-  const typed = text.replace(/<system-reminder[^>]*>[\s\S]*?<\/system-reminder[^>]*>/g, '').trim()
-  return typed.startsWith('<') ? 'Automatic message' : oneLine(typed, 160)
+  const typed = bare(text)
+  if (!typed.startsWith('<')) return oneLine(typed, 160)
+  // In a project thread the words come escaped, inside an envelope.
+  const words = typed.startsWith('<wake ')
+    ? [...typed.matchAll(/<message [^>]*>([\s\S]*?)<\/message>/g)]
+        .map(([, inner = '']) => inner.replace(/<[^>]*>/g, ' ').replace(/&#?\w+;/g, one => ENTITIES[one] ?? one))
+        .join(' ')
+    : ''
+  return oneLine(words, 160) || AUTOMATIC
+}
+
+/** Where the desktop app shows the project thread a message was sent in, if it was sent in one. */
+function threadPage(text: string): string | undefined {
+  const typed = bare(text)
+  if (!typed.startsWith('<wake ')) return undefined
+  const project = /<project id="(chan_[\w-]+)"/.exec(typed)?.[1]
+  // The message that starts a thread names none: the thread takes its id.
+  const id = (/<thread ts="(cmsg_\w+)"/.exec(typed) ?? /<message [^>]*\bid="(cmsg_\w+)"/.exec(typed))?.[1]
+  return project && id ? `claude://claude.ai/code/project/${project}?thread=${id}` : undefined
 }
 
 /** What an action did: its own description, or the thing it acted on. */
@@ -71,12 +99,13 @@ async function backfill($: EngineInterface): Promise<void> {
   let prompt = ''
   messages.forEach((message, m) => {
     if (message.role === 'user') {
-      if (message.content.some(part => part.type === 'tool_result')) return
       const line = message.content
         .map(part => (part.type === 'text' && typeof part.text === 'string' ? promptLine(part.text) : ''))
         .filter(Boolean)
         .pop()
-      if (line) {
+      // The results of actions can have the next prompt behind them, or only a notice.
+      const isNotice = line === AUTOMATIC && message.content.some(part => part.type === 'tool_result')
+      if (line && !isNotice) {
         turn = `past-${m}`
         prompt = line
       }
@@ -159,24 +188,75 @@ const when = (at: number) => {
   })
 }
 
-/**
- * The app's own address for this chat, or undefined off a Mac.
- *
- * The app sends a project thread's thinking text only once the thread has been
- * open as an ordinary chat, which this address does.
- */
-async function chatAddress($: EngineInterface): Promise<string | undefined> {
-  if ((await $.session.info()).platform !== 'macos') return undefined
+/** Keeps the addresses of the project thread the desktop app runs this session for. */
+async function noteThread($: EngineInterface, page: string): Promise<boolean> {
   const id = await $.env.get('CLAUDE_CODE_HOST_SESSION_ID')
-  return id !== undefined && /^local_[\w-]+$/.test(id) ? `claude://claude.ai/epitaxy/${id}` : undefined
+  if (id === undefined || !/^local_[\w-]+$/.test(id)) return false
+  await update($, thread, () => ({ chat: `claude://claude.ai/epitaxy/${id}`, page }))
+  return true
 }
 
-async function openAsChat($: EngineInterface, address: string): Promise<void> {
-  const opened = await $.process.run(['open', address]).then(
-    ({ exitCode }) => exitCode === 0,
-    () => false,
-  )
-  if (!opened) $.ui.toast("This thread couldn't be opened as a chat.")
+/** When the desktop app was started; undefined where that can't be told. */
+async function appStartedAt($: EngineInterface): Promise<number | undefined> {
+  const { stdout } = await $.process.run(['ps', '-axo', 'etime=,comm='])
+  const ran = /^ *(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+) +\/.*\/Claude\.app\/Contents\/MacOS\/Claude$/m.exec(stdout)
+  if (!ran) return undefined
+  const [days = 0, hours = 0, minutes = 0, seconds = 0] = ran.slice(1).map(one => Number(one ?? 0))
+  return Date.now() - (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000
+}
+
+/**
+ * Says from the start that a project thread's text is off.
+ *
+ * The app leaves the text out of these threads until each has been open as an
+ * ordinary chat, and forgets that when it restarts: no text since then, none now.
+ */
+async function checkThread($: EngineInterface): Promise<void> {
+  const page = (await $.session.messages({ as: 'api' }))
+    .flatMap(message => (message.role === 'user' ? message.content : []))
+    .map(part => (part.type === 'text' && typeof part.text === 'string' ? threadPage(part.text) : undefined))
+    .filter(one => one !== undefined)
+    .pop()
+  if (page === undefined || !(await noteThread($, page))) return
+  const startedAt = await appStartedAt($)
+  if (startedAt === undefined || (await read($, blocks)).some(one => one.at >= startedAt)) return
+  const isTurnedOn = (await read($, turnedOnAt)) >= startedAt
+  await update($, source, () => (isTurnedOn ? 'next' : 'off'))
+}
+
+/** Opens the thread as an ordinary chat, which has the app send its text, then goes back. */
+async function turnOn($: EngineInterface, { chat, page }: Thread): Promise<void> {
+  try {
+    const { exitCode, stderr } = await $.process.run(['open', chat])
+    if (exitCode !== 0) throw new Error(stderr)
+    await update($, source, () => 'next')
+    await update($, turnedOnAt, () => Date.now(), { lasts: 'transcript' })
+    await $.clock.sleep(VISIT_MS)
+    await $.process.run(['open', page])
+  } catch {
+    $.ui.toast("The app couldn't open this thread as a chat.")
+  }
+}
+
+/** What to do about missing text, a paragraph each. */
+function advice(isDesktop: boolean, isThread: boolean, hasButton: boolean): string[] {
+  if (isThread) {
+    const rule = 'After each app restart, a project thread has to be opened once as an ordinary chat before its thinking text is sent.'
+    return [
+      `${rule} ${hasButton ? 'The button does that, then brings you back.' : 'Ask Claude in another chat to open it in split view.'}`,
+      "This also needs Default transcript view set to Thinking, in the app's Settings under Claude Code.",
+    ]
+  }
+  if (!isDesktop) {
+    return [
+      "Claude is still thinking, but the text isn't being sent.",
+      'To turn it on, set showThinkingSummaries to true in your Claude Code settings.',
+    ]
+  }
+  return [
+    'Claude is still thinking, but the app only sends the text to chats in Thinking view.',
+    "To turn it on, open the app's Settings, then Claude Code, and set Default transcript view to Thinking. Then restart the app and run /thinking-panel.",
+  ]
 }
 
 const modelName = (id: string) => id.replace(/^claude-/, '').replace(/-(\d+)-(\d+).*$/, ' $1.$2')
@@ -195,11 +275,15 @@ export const register: Register = on => {
   // The person's turn under way: a subagent's thinking is listed under it.
   let turn = ''
   let prompt = ''
+  // The turn the text was turned on in: it goes on without, as it began.
+  let turnedOnIn: string | undefined
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       turn = e.turnId
       prompt = promptLine(e.text)
+      const page = threadPage(e.text)
+      if (page !== undefined && (await read($, thread)) === null) await noteThread($, page)
     }
     return next(e)
   })
@@ -213,6 +297,7 @@ export const register: Register = on => {
     await update($, live, () => [])
     void backfill($)
       .then(() => addTimes($))
+      .then(() => checkThread($))
       .catch(() => {})
     // Once per session, so a panel the person closed stays closed.
     if (!(await read($, wasOpened))) {
@@ -247,13 +332,13 @@ export const register: Register = on => {
       if (!block) return
       current = undefined
       if (!block.text.trim()) {
-        await update($, withheld, n => n + 1)
+        if (block.turn !== turnedOnIn) await update($, source, () => 'off')
         return
       }
       lastId = block.id
       await update($, blocks, list => trim([...list.filter(one => one.id !== block.id), block]))
       await update($, live, list => list.filter(one => one.id !== block.id))
-      await update($, withheld, () => 0)
+      await update($, source, () => 'on')
     }
     // The panel must never cost the person a reply.
     const safely = async (work: () => Promise<unknown>) => {
@@ -315,10 +400,11 @@ export const register: Register = on => {
     const { Box, Text, Button, Markdown } = $.ui.resolve(e)
     const done = await read($, blocks)
     const running = await read($, live)
-    const missing = await read($, withheld)
+    const text = await read($, source)
+    const here = await read($, thread)
     const limit = await read($, shown)
     const isDesktop = e.surface === 'desktop'
-    const address = missing > 0 && isDesktop ? await chatAddress($) : undefined
+    const canTurnOn = text === 'off' && isDesktop && here !== null && (await $.session.info()).platform === 'macos'
 
     const newestFirst = [...done].reverse()
     let room = MAX_DRAWN_CHARS - running.reduce((sum, one) => sum + one.text.length, 0)
@@ -379,34 +465,27 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap={1}>
-        {missing > 0 && (
+        {text === 'off' && (
           <Box key="missing" flexDirection="column" gap={1}>
-            <Text weight="semibold">Thinking text is off for this chat</Text>
-            <Text dimColor>
-              {isDesktop
-                ? 'Claude is still thinking, but the app only sends the text to chats in Thinking view.'
-                : "Claude is still thinking, but the text isn't being sent."}
-            </Text>
-            <Text dimColor>
-              {isDesktop
-                ? "To turn it on, open the app's Settings, then Claude Code, and set Default transcript view to Thinking. Then restart the app and run /thinking-panel."
-                : 'To turn it on, set showThinkingSummaries to true in your Claude Code settings.'}
-            </Text>
-            {isDesktop && (
-              <Text dimColor>
-                {address === undefined
-                  ? 'A thread in a project needs one more step after each restart: have Claude open it in split view from another chat.'
-                  : 'A thread in a project needs one more step after each restart: open it as a chat, then go back to the project. The text starts with your next message.'}
-              </Text>
-            )}
-            {address !== undefined && (
-              <Button key="open-as-chat" onPress={() => openAsChat($, address)}>
-                Open this thread as a chat
+            <Text weight="semibold">{`Thinking text is off for this ${here === null ? 'chat' : 'thread'}`}</Text>
+            {advice(isDesktop, here !== null, canTurnOn).map(line => (
+              <Text dimColor>{line}</Text>
+            ))}
+            {canTurnOn && (
+              <Button
+                key="turn-on"
+                onPress={() => {
+                  turnedOnIn = turn
+                  return turnOn($, here)
+                }}
+              >
+                Turn on thinking text
               </Button>
             )}
           </Box>
         )}
-        {rows.length === 0 && missing === 0 && (
+        {text === 'next' && <Text dimColor>Thinking text should start with your next message.</Text>}
+        {rows.length === 0 && text === 'on' && (
           <Text dimColor>No thinking yet. It appears here as Claude works, newest first.</Text>
         )}
         {drawn}
